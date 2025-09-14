@@ -1,6 +1,5 @@
 #[derive(Debug, Clone)]
 pub struct Flight {
-    pub year: u16,
     pub month: u8,
     pub marketing_airline: String,
     pub origin: String,
@@ -12,7 +11,6 @@ pub struct Flight {
 
 impl Flight {
     pub fn new(
-        year: u16,
         month: u8,
         marketing_airline: String,
         origin: String,
@@ -22,7 +20,6 @@ impl Flight {
         cancelled: bool,
     ) -> Self {
         Flight {
-            year,
             month,
             marketing_airline,
             origin,
