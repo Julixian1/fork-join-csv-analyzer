@@ -14,10 +14,44 @@ pub fn fork_join(csv_path: &str) -> Result<(), Box<dyn std::error::Error>> {
         connectivity_partials.push(partial_connectivity(chunk));
     })?;
 
-    combine_avg_arr_delay(avg_delay_partials);
-    combine_airport_reliability(reliability_partials);
-    combine_airport_connectivity(connectivity_partials);
+    let combined_avg_delay = combine_avg_arr_delay(avg_delay_partials);
+    let combined_reliability = combine_airport_reliability(reliability_partials);
+    let combined_connectivity = combine_airport_connectivity(connectivity_partials);
+
+    print_top_avg_delay(&combined_avg_delay, 3);
+    print_top_reliability(&combined_reliability, 3);
+    print_top_connectivity(&combined_connectivity, 3);
 
     Ok(())
+}
+
+fn print_top_avg_delay(data: &Vec<((u8, String), f32, f32, u32)>, top: usize) {
+    println!("--- Top {} aerolíneas/mes por promedio de retraso ---", top);
+    for (key, mean, std_dev, count) in data.iter().take(top) {
+        println!(
+            "Mes {} - Aerolínea {}: promedio {:.2} min, desviación {:.2}, vuelos {}",
+            key.0, key.1, mean, std_dev, count
+        );
+    }
+}
+
+fn print_top_reliability(data: &Vec<(String, f32, f32, f32)>, top: usize) {
+    println!("\n--- Top {} aeropuertos por confiabilidad (score) ---", top);
+    for (origin, avg_delay, cancel_rate, score) in data.iter().take(top) {
+        println!(
+            "{}: avg_delay {:.2} min, cancel_rate {:.2}%, score {:.2}",
+            origin,
+            avg_delay,
+            cancel_rate * 100.0,
+            score
+        );
+    }
+}
+
+fn print_top_connectivity(data: &Vec<(String, usize)>, top: usize) {
+    println!("\n--- Top {} aeropuertos por conectividad (número de destinos) ---", top);
+    for (origin, count) in data.iter().take(top) {
+        println!("{}: {} destinos", origin, count);
+    }
 }
 
