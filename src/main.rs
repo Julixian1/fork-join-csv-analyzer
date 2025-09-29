@@ -2,19 +2,27 @@ mod model;
 mod dataset;
 mod transformations;
 mod processor;
+mod config;
 
 use rayon::ThreadPoolBuilder;
 use rayon::prelude::*;
 use processor::fork_join;
+use config::Config;
 
 fn main() -> Result<(), Box<dyn std::error::Error + Send>> {
-    let num_threads = 1;
-    ThreadPoolBuilder::new().num_threads(num_threads).build_global().unwrap();
+    let config = match Config::from_args() {
+        Ok(cfg) => cfg,
+        Err(err) => {
+            eprintln!("Error en argumentos: {}", err);
+            std::process::exit(1);
+        }
+    };
 
-    let datasets = vec![
-        "data/Combined_Flights_2018.csv",
-        "data/Combined_Flights_2019.csv",
-    ];
+    ThreadPoolBuilder::new().num_threads(config.threads).build_global().unwrap();
+
+    let datasets: Vec<String> = (config.from..=config.to)
+        .map(|year| format!("{}/Combined_Flights_{}.csv", config.dir, year))
+        .collect();
 
     datasets.par_iter().for_each(|path| {
         println!("\n=== Procesando archivo: {} ===", path);
