@@ -1,16 +1,16 @@
-use std::fs::File;
-use csv::StringRecord;
 use crate::model::Flight;
+use csv::StringRecord;
+use std::fs::File;
 
 /// Procesa el CSV en chunks de tamaño `chunk_size` y aplica un closure a cada chunk.
 /// Esto evita cargar todo en memoria.
 pub fn process_csv_in_chunks<F>(
     path: &str,
     chunk_size: usize,
-    mut f: F
+    mut f: F,
 ) -> Result<(), Box<dyn std::error::Error>>
 where
-    F: FnMut(&[Flight])
+    F: FnMut(&[Flight]),
 {
     let file = File::open(path)?;
     let mut rdr = csv::Reader::from_reader(file);
@@ -23,7 +23,7 @@ where
         }
 
         if chunk.len() >= chunk_size {
-            f(&chunk); 
+            f(&chunk);
             chunk.clear();
         }
     }
@@ -34,7 +34,6 @@ where
 
     Ok(())
 }
-
 
 fn parse_flight(r: &StringRecord) -> Option<Flight> {
     Some(Flight::new(

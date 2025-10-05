@@ -1,13 +1,13 @@
-mod model;
-mod dataset;
-mod transformations;
-mod processor;
 mod config;
+mod dataset;
+mod model;
+mod processor;
+mod transformations;
 
+use config::Config;
+use processor::fork_join;
 use rayon::ThreadPoolBuilder;
 use rayon::prelude::*;
-use processor::fork_join;
-use config::Config;
 
 fn main() -> Result<(), Box<dyn std::error::Error + Send>> {
     let config = match Config::from_args() {
@@ -18,7 +18,10 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send>> {
         }
     };
 
-    ThreadPoolBuilder::new().num_threads(config.threads).build_global().unwrap();
+    ThreadPoolBuilder::new()
+        .num_threads(config.threads)
+        .build_global()
+        .unwrap();
 
     let datasets: Vec<String> = (config.from..=config.to)
         .map(|year| format!("{}/Combined_Flights_{}.csv", config.dir, year))

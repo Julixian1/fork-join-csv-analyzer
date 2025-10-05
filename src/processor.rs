@@ -36,7 +36,10 @@ fn print_top_avg_delay(data: &Vec<((u8, String), f32, f32, u32)>, top: usize) {
 }
 
 fn print_top_reliability(data: &Vec<(String, f32, f32, f32)>, top: usize) {
-    println!("\n--- Top {} aeropuertos por confiabilidad (score) ---", top);
+    println!(
+        "\n--- Top {} aeropuertos por confiabilidad (score) ---",
+        top
+    );
     for (origin, avg_delay, cancel_rate, score) in data.iter().take(top) {
         println!(
             "{}: avg_delay {:.2} min, cancel_rate {:.2}%, score {:.2}",
@@ -49,9 +52,11 @@ fn print_top_reliability(data: &Vec<(String, f32, f32, f32)>, top: usize) {
 }
 
 fn print_top_connectivity(data: &Vec<(String, usize)>, top: usize) {
-    println!("\n--- Top {} aeropuertos por conectividad (número de destinos) ---", top);
+    println!(
+        "\n--- Top {} aeropuertos por conectividad (número de destinos) ---",
+        top
+    );
     for (origin, count) in data.iter().take(top) {
         println!("{}: {} destinos", origin, count);
     }
 }
-
