@@ -6,9 +6,9 @@
 
 # ✈️ Análisis Concurrente de Vuelos en Rust (Modelo Fork-Join)
 
-## 🧭 Introducción
+## Introducción
 El objetivo de este trabajo es implementar una aplicación en **Rust** que procese información de vuelos utilizando el modelo **Fork-Join**.  
-El programa analiza datasets de vuelos de Estados Unidos para extraer métricas relevantes, aplicando transformaciones concurrentes sobre grandes volúmenes de datos (mínimo 4 GB).
+El programa analiza datasets de vuelos de Estados Unidos para extraer métricas relevantes anuales, aplicando transformaciones concurrentes sobre grandes volúmenes de datos (mínimo 4 GB).
 
 El sistema permite parametrizar:
 - El número de hilos utilizados.
@@ -17,7 +17,7 @@ El sistema permite parametrizar:
 
 ---
 
-## 📊 Dataset Utilizado
+## Dataset Utilizado
 **Nombre:** Air Flight Dataset  
 **Fuente:** [Kaggle - Flight Delay Dataset 2018–2022](https://www.kaggle.com/datasets/robikscube/flight-delay-dataset-20182022)
 
@@ -41,7 +41,7 @@ Cada archivo consolida la información de todos los meses del año, y cada regis
 > - **Retraso de salida (Departure Delay):** diferencia entre la hora de salida programada y la real.  
 > - **Retraso de llegada (Arrival Delay):** diferencia entre la hora de llegada programada y la real.
 
-## ⚙️ Lectura de Archivos CSV y Paralelismo
+## Lectura de Archivos CSV y Paralelismo
 
 Los archivos CSV utilizados son **line-based**, es decir, cada registro ocupa exactamente una línea de texto.  
 Si se intentara leer un mismo archivo de forma concurrente dividiéndolo por **rangos de bytes**, surgirían problemas:  
@@ -64,7 +64,7 @@ Este enfoque se caracteriza por:
 - **Paralelismo donde importa:**  
   Parsing y agregaciones (CPU work) se ejecutan en paralelo con Rayon.
 
-Los resultados parciales por chunk se combinan para generar las métricas completas de ese año. El hilo principal recopila los resultados anuales y los imprime en orden de año.
+Los resultados parciales por chunk se combinan para generar las métricas completas de ese año. El hilo principal recopila los resultados anuales y los imprime en orden de año. De esta manera se pueden visualizar tendencias anuales.
 ---
 
 ## Transformaciones aplicadas: análisis detallado
