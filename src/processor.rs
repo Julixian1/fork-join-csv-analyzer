@@ -1,8 +1,17 @@
 use crate::dataset::process_csv_in_chunks;
 use crate::transformations::*;
 
+/// Tamaño de chunk usado para procesar los CSV.
 pub const CHUNK_SIZE: usize = 100_000;
 
+/// Procesa un archivo CSV completo usando el modelo Fork-Join.
+///
+/// # Parámetros
+/// - `csv_path`: ruta al archivo CSV a procesar.
+///
+/// # Retorna
+/// - `Ok(())` si el procesamiento se realiza correctamente.
+/// - `Err` si ocurre algún error al leer o parsear el CSV.
 pub fn fork_join(csv_path: &str) -> Result<(), Box<dyn std::error::Error>> {
     let mut avg_delay_partials = Vec::new();
     let mut reliability_partials = Vec::new();
@@ -25,6 +34,7 @@ pub fn fork_join(csv_path: &str) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Imprime el Top `top` de aerolíneas por promedio de retraso.
 fn print_top_avg_delay(data: &Vec<((u8, String), f32, f32, u32)>, top: usize) {
     println!("--- Top {} aerolíneas/mes por promedio de retraso ---", top);
     for (key, mean, std_dev, count) in data.iter().take(top) {
@@ -35,6 +45,7 @@ fn print_top_avg_delay(data: &Vec<((u8, String), f32, f32, u32)>, top: usize) {
     }
 }
 
+/// Imprime el Top `top` de aeropuertos por confiabilidad.
 fn print_top_reliability(data: &Vec<(String, f32, f32, f32)>, top: usize) {
     println!(
         "\n--- Top {} aeropuertos por confiabilidad (score) ---",
@@ -51,6 +62,7 @@ fn print_top_reliability(data: &Vec<(String, f32, f32, f32)>, top: usize) {
     }
 }
 
+/// Imprime el Top `top` de aeropuertos por conectividad.
 fn print_top_connectivity(data: &Vec<(String, usize)>, top: usize) {
     println!(
         "\n--- Top {} aeropuertos por conectividad (número de destinos) ---",

@@ -2,8 +2,19 @@ use crate::model::Flight;
 use csv::StringRecord;
 use std::fs::File;
 
-/// Procesa el CSV en chunks de tamaño `chunk_size` y aplica un closure a cada chunk.
-/// Esto evita cargar todo en memoria.
+/// Procesa un archivo CSV de vuelos en **chunks** de tamaño `chunk_size`.
+///
+/// Cada chunk se pasa al closure `f` para su procesamiento, evitando cargar
+/// todo el archivo en memoria.
+///
+/// # Parámetros
+/// - `path`: Ruta al archivo CSV.
+/// - `chunk_size`: Número máximo de vuelos por chunk.
+/// - `f`: Closure que recibe un slice con los vuelos del chunk.
+///
+/// # Retorna
+/// - `Ok(())` si el procesamiento fue exitoso.
+/// - `Err` si ocurre un error de lectura o parseo del CSV.
 pub fn process_csv_in_chunks<F>(
     path: &str,
     chunk_size: usize,

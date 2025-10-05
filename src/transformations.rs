@@ -2,7 +2,13 @@ use crate::model::Flight;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 
-/// Calcula media y desviación estándar de retrasos por aerolínea y mes
+/// Calcula media y desviación estándar de retrasos por aerolínea y mes.
+///
+/// # Parámetros
+/// - `chunk`: Slice de vuelos (`&[Flight]`) a procesar.
+///
+/// # Retorna
+/// Un `HashMap` donde la clave es `(mes, aerolínea)` y el valor es `(suma de retrasos, suma de cuadrados, cantidad de vuelos)`.
 pub fn partial_avg_delay(chunk: &[Flight]) -> HashMap<(u8, String), (f32, f32, u32)> {
     chunk
         .par_iter()
@@ -33,6 +39,13 @@ pub fn partial_avg_delay(chunk: &[Flight]) -> HashMap<(u8, String), (f32, f32, u
         )
 }
 
+/// Calcula la confiabilidad parcial de aeropuertos.
+///
+/// # Parámetros
+/// - `chunk`: Slice de vuelos (`&[Flight]`) a procesar.
+///
+/// # Retorna
+/// Un `HashMap` donde la clave es el aeropuerto de origen y el valor es `(suma de retrasos, cantidad de vuelos, cantidad cancelados)`.
 pub fn partial_reliability(chunk: &[Flight]) -> HashMap<String, (f32, u32, u32)> {
     chunk
         .par_iter()
@@ -62,7 +75,13 @@ pub fn partial_reliability(chunk: &[Flight]) -> HashMap<String, (f32, u32, u32)>
         )
 }
 
-/// Calcula hashmap parcial de conectividad
+/// Calcula la conectividad parcial de aeropuertos.
+///
+/// # Parámetros
+/// - `chunk`: Slice de vuelos (`&[Flight]`) a procesar.
+///
+/// # Retorna
+/// Un `HashMap` donde la clave es el aeropuerto de origen y el valor es un `HashSet` con los destinos alcanzables.
 pub fn partial_connectivity(chunk: &[Flight]) -> HashMap<String, HashSet<String>> {
     chunk
         .par_iter()
@@ -87,7 +106,13 @@ pub fn partial_connectivity(chunk: &[Flight]) -> HashMap<String, HashSet<String>
         )
 }
 
-/// Combina chunks parciales de retraso promedio por aerolínea y mes
+/// Combina múltiples resultados parciales de retrasos promedio por aerolínea y mes.
+///
+/// # Parámetros
+/// - `partials`: Vector de `HashMap` parciales generados por `partial_avg_delay`.
+///
+/// # Retorna
+/// Un vector de tuplas `((mes, aerolínea), promedio, desviación estándar, cantidad de vuelos)` ordenado por promedio descendente.
 pub fn combine_avg_arr_delay(
     partials: Vec<HashMap<(u8, String), (f32, f32, u32)>>,
 ) -> Vec<((u8, String), f32, f32, u32)> {
@@ -118,7 +143,13 @@ pub fn combine_avg_arr_delay(
     vec
 }
 
-/// Combina chunks parciales de confiabilidad de aeropuertos
+/// Combina múltiples resultados parciales de confiabilidad de aeropuertos.
+///
+/// # Parámetros
+/// - `partials`: Vector de `HashMap` parciales generados por `partial_reliability`.
+///
+/// # Retorna
+/// Un vector de tuplas `(aeropuerto, promedio retraso, tasa cancelación, score)` ordenado por score ascendente.
 pub fn combine_airport_reliability(
     partials: Vec<HashMap<String, (f32, u32, u32)>>,
 ) -> Vec<(String, f32, f32, f32)> {
@@ -149,7 +180,13 @@ pub fn combine_airport_reliability(
     out
 }
 
-/// Combina chunks parciales de conectividad de aeropuertos
+/// Combina múltiples resultados parciales de conectividad de aeropuertos.
+///
+/// # Parámetros
+/// - `partials`: Vector de `HashMap` parciales generados por `partial_connectivity`.
+///
+/// # Retorna
+/// Un vector de tuplas `(aeropuerto, número de destinos)` ordenado por número de destinos descendente.
 pub fn combine_airport_connectivity(
     partials: Vec<HashMap<String, HashSet<String>>>,
 ) -> Vec<(String, usize)> {
