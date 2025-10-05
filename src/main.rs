@@ -5,9 +5,10 @@ mod processor;
 mod transformations;
 
 use config::Config;
-use processor::fork_join;
+use processor::{fork_join, ForkJoinResult};
 use rayon::ThreadPoolBuilder;
 use rayon::prelude::*;
+use std::path::Path;
 
 fn main() -> Result<(), Box<dyn std::error::Error + Send>> {
     let config = match Config::from_args() {
@@ -27,12 +28,71 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send>> {
         .map(|year| format!("{}/Combined_Flights_{}.csv", config.dir, year))
         .collect();
 
-    datasets.par_iter().for_each(|path| {
-        println!("\n=== Procesando archivo: {} ===", path);
-        if let Err(e) = fork_join(path) {
-            eprintln!("Error procesando {}: {}", path, e);
-        }
-    });
+    let results: Vec<(String, ForkJoinResult)> = datasets
+        .par_iter()
+        .filter_map(|path| {
+            let year = Path::new(path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .and_then(|s| s.rsplit('_').next())
+                .unwrap_or("unknown")
+                .to_string();
+
+            match fork_join(path) {
+                Ok(res) => Some((year, res)),
+                Err(e) => {
+                    eprintln!("Error procesando {}: {}", path, e);
+                    None
+                }
+            }
+        })
+        .collect();
+
+    for (year, res) in results {
+        println!("\n=== Resultados para el año {} ===", year);
+        print_top_avg_delay(&res.avg_delay, 3);
+        print_top_reliability(&res.reliability, 3);
+        print_top_connectivity(&res.connectivity, 3);
+    }
 
     Ok(())
+}
+
+/// Imprime el Top `top` de aerolíneas por promedio de retraso.
+fn print_top_avg_delay(data: &Vec<((u8, String), f32, f32, u32)>, top: usize) {
+    println!("--- Top {} aerolíneas/mes por promedio de retraso ---", top);
+    for (key, mean, std_dev, count) in data.iter().take(top) {
+        println!(
+            "Mes {} - Aerolínea {}: promedio {:.2} min, desviación {:.2}, vuelos {}",
+            key.0, key.1, mean, std_dev, count
+        );
+    }
+}
+
+/// Imprime el Top `top` de aeropuertos por confiabilidad.
+fn print_top_reliability(data: &Vec<(String, f32, f32, f32)>, top: usize) {
+    println!(
+        "\n--- Top {} aeropuertos por confiabilidad (score) ---",
+        top
+    );
+    for (origin, avg_delay, cancel_rate, score) in data.iter().take(top) {
+        println!(
+            "{}: avg_delay {:.2} min, cancel_rate {:.2}%, score {:.2}",
+            origin,
+            avg_delay,
+            cancel_rate * 100.0,
+            score
+        );
+    }
+}
+
+/// Imprime el Top `top` de aeropuertos por conectividad.
+fn print_top_connectivity(data: &Vec<(String, usize)>, top: usize) {
+    println!(
+        "\n--- Top {} aeropuertos por conectividad (número de destinos) ---",
+        top
+    );
+    for (origin, count) in data.iter().take(top) {
+        println!("{}: {} destinos", origin, count);
+    }
 }
