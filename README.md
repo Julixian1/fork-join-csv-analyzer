@@ -64,6 +64,7 @@ Este enfoque se caracteriza por:
 - **Paralelismo donde importa:**  
   Parsing y agregaciones (CPU work) se ejecutan en paralelo con Rayon.
 
+Los resultados parciales por chunk se combinan para generar las métricas completas de ese año. El hilo principal recopila los resultados anuales y los imprime en orden de año.
 ---
 
 ## Transformaciones aplicadas: análisis detallado
@@ -207,9 +208,7 @@ Para evaluar el efecto del paralelismo se utilizan dos métricas clave:
 
 **Speedup:** mide cuánto se acelera la ejecución del programa al usar múltiples hilos en comparación con un solo hilo.
 
-\[
-\text{Speedup}(N) = \frac{T_1}{T_N}
-\]
+Speedup(N) = T_1 / T_N
 
 donde:  
 - \(T_1\) = tiempo real con 1 hilo  
