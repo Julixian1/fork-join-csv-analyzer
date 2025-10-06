@@ -10,6 +10,10 @@ use rayon::ThreadPoolBuilder;
 use rayon::prelude::*;
 use std::path::Path;
 
+type AvgDelayVec = Vec<((u8, String), f32, f32, u32)>;
+type ReliabilityVec = Vec<(String, f32, f32, f32)>;
+type ConnectivityVec = Vec<(String, usize)>;
+
 fn main() -> Result<(), Box<dyn std::error::Error + Send>> {
     let config = match Config::from_args() {
         Ok(cfg) => cfg,
@@ -59,7 +63,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send>> {
 }
 
 /// Imprime el Top `top` de aerolíneas por promedio de retraso.
-fn print_top_avg_delay(data: &Vec<((u8, String), f32, f32, u32)>, top: usize) {
+fn print_top_avg_delay(data: &AvgDelayVec, top: usize) {
     println!("--- Top {} aerolíneas/mes por promedio de retraso ---", top);
     for (key, mean, std_dev, count) in data.iter().take(top) {
         println!(
@@ -70,7 +74,7 @@ fn print_top_avg_delay(data: &Vec<((u8, String), f32, f32, u32)>, top: usize) {
 }
 
 /// Imprime el Top `top` de aeropuertos por confiabilidad.
-fn print_top_reliability(data: &Vec<(String, f32, f32, f32)>, top: usize) {
+fn print_top_reliability(data: &ReliabilityVec, top: usize) {
     println!(
         "\n--- Top {} aeropuertos por confiabilidad (score) ---",
         top
@@ -87,7 +91,7 @@ fn print_top_reliability(data: &Vec<(String, f32, f32, f32)>, top: usize) {
 }
 
 /// Imprime el Top `top` de aeropuertos por conectividad.
-fn print_top_connectivity(data: &Vec<(String, usize)>, top: usize) {
+fn print_top_connectivity(data: &ConnectivityVec, top: usize) {
     println!(
         "\n--- Top {} aeropuertos por conectividad (número de destinos) ---",
         top

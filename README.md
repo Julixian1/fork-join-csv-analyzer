@@ -181,26 +181,28 @@ Para analizar el rendimiento del programa se utilizó el siguiente comando:
 
 La opción `-v` de `time` proporciona métricas detalladas: tiempo real de ejecución, tiempo de CPU (user y system), uso de memoria, I/O de archivos, page faults y switches de contexto. Se realizaron ejecuciones con 1, 2 y 4 hilos, procesando los datasets completos de 2018 y 2021. Los datos obtenidos permiten evaluar escalabilidad, speedup, eficiencia y consumo de recursos.
 
-#### Resultados de ejecución
+#### Resultados de ejecución promedio
 
 | Hilos | Tiempo real (s) | User time (s) | System time (s) | Memoria máx (MB) |
 |-------|----------------|---------------|----------------|-----------------|
-| 1     | 29.31          | 24.08         | 3.98           | 40.2            |
-| 2     | 26.98          | 29.33         | 19.63          | 73.4            |
-| 4     | 10.50          | 34.25         | 5.48           | 128.1           |
+| 1     | 29.67          | 23.19         | 5.42           | 40.2            |
+| 2     | 18.26          | 28.56         | 4.53           | 73.4            |
+| 4     | 12.39          | 36.09         | 5.40           | 128.1           |
+
+Los valores corresponden al promedio de 5 ejecuciones independientes realizadas para cada configuración de hilos, a fin de reducir el impacto de fluctuaciones del sistema.
 
 #### Interpretación de métricas
 
-- **Tiempo real:** se reduce al aumentar los hilos, evidenciando paralelismo, aunque la mejora no es lineal por limitaciones de I/O.  
-- **User time y %CPU:** incrementan con más hilos, indicando buen aprovechamiento de los cores.  
-- **System time:** aumenta especialmente con 2 hilos (3.98 → 19.63 s), señalando que las operaciones de lectura/escritura empiezan a ser un factor limitante.  
+- **Tiempo real:** Disminuye significativamente al aumentar los hilos (de 29.67 s a 12.39 s), mostrando un buen aprovechamiento del paralelismo. Sin embargo, la mejora no es lineal: al duplicar los hilos, el tiempo no se reduce exactamente a la mitad, lo que refleja el overhead de sincronización y los cuellos de botella en lectura de disco
+- **User time:** Crece con el número de hilos (de 23.19 s a 36.09 s), lo que indica que el programa está utilizando más CPU total al paralelizar
+- **System time:** Se mantiene relativamente estable (en torno a 5 s), lo que sugiere que el coste del sistema operativo (manejo de archivos, hilos, etc.) no escala de forma significativa con el número de hilos. 
 - **Memoria:** crece con el número de hilos, dado que cada hilo carga y procesa su parte del dataset.
 
 ### Gráficos de rendimiento
 
 **Tiempo real vs número de hilos:**  
 Se observa una reducción notable del tiempo real al aumentar los hilos.  
-Con 4 hilos, el tiempo real se reduce a ~1/3 del tiempo con 1 hilo. Este gráfico permite visualizar claramente la escalabilidad del programa.
+Con 4 hilos, el tiempo real se reduce un 58% del tiempo con 1 hilo. Este gráfico permite visualizar claramente la escalabilidad del programa.
 
 ![Tiempo real vs número de hilos](Imagenes/TiempoHilos.png)
 
@@ -217,14 +219,14 @@ donde:
 | Hilos | Speedup |
 |-------|---------|
 | 1     | 1.00    |
-| 2     | 1.09    |
-| 4     | 2.79    |
+| 2     | 1.61    |
+| 4     | 2.37    |
 
 ![Speedup vs Hilos](Imagenes/SpeedUp.png)
 
 Con 4 hilos:
-Speedup(4)= 2.79
-Esto significa que el programa es ~2.8 veces más rápido con 4 hilos que con 1 hilo.
+Speedup(4)= 2.37
+Esto significa que el programa es ~2.4 veces más rápido con 4 hilos que con 1 hilo.
 
 
 Eficiencia: mide qué tan bien se aprovechan los hilos disponibles, es decir, qué proporción del tiempo de CPU adicional contribuye realmente a acelerar el programa.
@@ -233,14 +235,16 @@ Eficiencia: mide qué tan bien se aprovechan los hilos disponibles, es decir, qu
 | Hilos | Eficiencia |
 |-------|------------|
 | 1     | 1.00       |
-| 2     | 0.54       |
-| 4     | 0.70       |
+| 2     | 0.80       |
+| 4     | 0.59       |
 
 ![Eficiencia](Imagenes/eficiencia.png)
 
-Con 1 hilo, la eficiencia es 100% por definición. Con 2 hilos, la eficiencia baja a 54%, indicando que el paralelismo no está siendo totalmente aprovechado. Esto podría deberse al overhead de paralelismo y limitaciones de I/O. Con 4 hilos, la eficiencia sube a 70%. Esto ocurre porque con más hilos se logra un mayor paralelismo efectivo, compensando parcialmente el overhead y la limitación de I/O.
+Con 1 hilo, la eficiencia es del 100%, por definición.
+Con 2 hilos, la eficiencia baja al 82%, lo cual indica que el trabajo se reparte de forma efectiva entre los dos hilos, aunque parte del tiempo se pierde en sincronización y lectura de disco.
+Con 4 hilos, la eficiencia desciende al 60%, mostrando que el incremento de hilos ya no se traduce en mejoras proporcionales. Esto refleja el overhead de coordinación, la competencia por el acceso al disco y posibles cuellos de botella en la lectura de los CSV.
 
-En general, la eficiencia no es lineal y está limitada por operaciones I/O-bound y sincronización entre hilos. Con estos tres gráficos se puede observar que la escalabilidad es buena: con 4 hilos, el tiempo real disminuye a ~1/3 del tiempo con 1 hilo. La eficiencia decrece ligeramente al aumentar los hilos, reflejando el efecto de las limitaciones de lectura de archivos y parsing de CSV grandes.
+La escalabilidad es buena, ya que como vimos el tiempo real con 4 hilos cae a casi un tercio del tiempo secuencial. Sin embargo, la eficiencia decrece a medida que se agregan hilos, mostrando el impacto del I/O bound del programa y los costos de sincronización. 
 
 ## Consumo de memoria por número de hilos
 
@@ -261,10 +265,10 @@ Esto es esperable: cada hilo carga su propio dataset parcial y mantiene estructu
 
 ### Escalabilidad
 Los resultados muestran que el programa se beneficia del paralelismo:
-- Con 4 hilos, el tiempo real disminuye de 29.3 s a 10.5 s (~1/3).
-- Esto indica que el trabajo se distribuye eficientemente entre los cores.
-- Sin embargo, la mejora no es lineal, especialmente al pasar de 1 a 2 hilos, debido a limitaciones de I/O y parsing de CSV.
-- El speedup con 4 hilos es ~2.8x frente a 1 hilo, lo que confirma la aceleración por paralelismo. La eficiencia menor al 100% indica que no toda la CPU extra se traduce en reducción proporcional del tiempo de ejecución, principalmente por overhead de sincronización y I/O.
+- Con 2 hilos, el tiempo real se reduce de 29.3 s a 18.3 s (≈38 % menos).
+- Con 4 hilos, baja aún más a 12.4 s (≈58 % menos respecto a 1 hilo).
+- Esto indica que el trabajo se distribuye entre los núcleos, pero el speedup (1.6× con 2 hilos y 2.4× con 4 hilos) está limitado por la naturaleza I/O-bound del procesamiento de CSV.
+- La eficiencia disminuye a medida que aumentan los hilos (de 100 % → 80 % → 59 %), mostrando que parte del tiempo se pierde en coordinación, parsing y espera de I/O. Aun así, la reducción del tiempo total a menos de la mitad con 4 hilos evidencia una buena escalabilidad práctica.
 
 ### Uso de CPU y memoria
 - El uso de CPU aumenta casi linealmente (95% → 181% → 378%), mostrando que los hilos aprovechan bien los cores.
@@ -273,12 +277,13 @@ Los resultados muestran que el programa se beneficia del paralelismo:
 
 ### Limitaciones detectadas
 - La lectura de archivos grandes limita la mejora de paralelismo; es un programa I/O-bound más que puramente CPU-bound.
-- La eficiencia baja al usar 2 hilos, lo que sugiere que el overhead de I/O es más significativo que el beneficio de paralelizar.
+- La eficiencia cae al pasar de 2 a 4 hilos, lo que sugiere que el disco o el sistema de archivos se convierten en el cuello de botella dominante.
+- Además, el overhead de sincronización y asignación de memoria contribuye a que el speedup no sea ideal.
 
 ### Posibles mejoras
 
 1. **Optimización I/O-bound:**  
-- **Por qué:** El programa es parcialmente I/O-bound; el *System Time* crece significativamente al aumentar el número de hilos.  
+- **Por qué:** El programa es parcialmente I/O-bound; el *System Time* crece al aumentar mucho el número de hilos.  
 - **Cómo:** Usar formatos binarios más rápidos de parsear, como Parquet o Arrow, para reducir el tiempo de lectura y parsing de archivos grandes.
 
 2. **Paralelismo eficiente y adaptativo:**  

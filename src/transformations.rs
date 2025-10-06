@@ -2,22 +2,25 @@ use crate::model::Flight;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 
+/// Aliases para tipos complejos
+type DelayMap = HashMap<(u8, String), (f32, f32, u32)>;       // (mes, aerolínea) -> (suma, suma_cuadrados, count)
+type ReliabilityMap = HashMap<String, (f32, u32, u32)>;       // aeropuerto -> (suma_retraso, count, cancelados)
+type ConnectivityMap = HashMap<String, HashSet<String>>;       // aeropuerto -> destinos
+
 /// Calcula media y desviación estándar de retrasos por aerolínea y mes.
 ///
 /// # Parámetros
 /// - `chunk`: Slice de vuelos (`&[Flight]`) a procesar.
 ///
 /// # Retorna
-/// Un `HashMap` donde la clave es `(mes, aerolínea)` y el valor es `(suma de retrasos, suma de cuadrados, cantidad de vuelos)`.
-pub fn partial_avg_delay(chunk: &[Flight]) -> HashMap<(u8, String), (f32, f32, u32)> {
-    chunk
-        .par_iter()
+/// Un `DelayMap` donde la clave es `(mes, aerolínea)` y el valor es `(suma de retrasos, suma de cuadrados, cantidad de vuelos)`.
+pub fn partial_avg_delay(chunk: &[Flight]) -> DelayMap {
+    chunk.par_iter()
         .filter(|f| !f.cancelled)
         .fold(
-            || HashMap::new(),
+            HashMap::new,
             |mut local, f| {
-                let entry = local
-                    .entry((f.month, f.marketing_airline.clone()))
+                let entry = local.entry((f.month, f.marketing_airline.clone()))
                     .or_insert((0.0, 0.0, 0));
                 entry.0 += f.arr_delay;
                 entry.1 += f.arr_delay.powi(2);
@@ -26,7 +29,7 @@ pub fn partial_avg_delay(chunk: &[Flight]) -> HashMap<(u8, String), (f32, f32, u
             },
         )
         .reduce(
-            || HashMap::new(),
+            HashMap::new,
             |mut a, b| {
                 for ((month, airline), (sum, sum_sq, count)) in b {
                     let e = a.entry((month, airline)).or_insert((0.0, 0.0, 0));
@@ -45,24 +48,21 @@ pub fn partial_avg_delay(chunk: &[Flight]) -> HashMap<(u8, String), (f32, f32, u
 /// - `chunk`: Slice de vuelos (`&[Flight]`) a procesar.
 ///
 /// # Retorna
-/// Un `HashMap` donde la clave es el aeropuerto de origen y el valor es `(suma de retrasos, cantidad de vuelos, cantidad cancelados)`.
-pub fn partial_reliability(chunk: &[Flight]) -> HashMap<String, (f32, u32, u32)> {
-    chunk
-        .par_iter()
+/// Un `ReliabilityMap` donde la clave es el aeropuerto de origen y el valor es `(suma de retrasos, cantidad de vuelos, cantidad cancelados)`.
+pub fn partial_reliability(chunk: &[Flight]) -> ReliabilityMap {
+    chunk.par_iter()
         .fold(
-            || HashMap::new(),
+            HashMap::new,
             |mut local, f| {
                 let entry = local.entry(f.origin.clone()).or_insert((0.0, 0, 0));
                 entry.0 += f.dep_delay;
                 entry.1 += 1;
-                if f.cancelled {
-                    entry.2 += 1;
-                }
+                if f.cancelled { entry.2 += 1; }
                 local
             },
         )
         .reduce(
-            || HashMap::new(),
+            HashMap::new,
             |mut a, b| {
                 for (origin, (delay_sum, count, cancelled)) in b {
                     let e = a.entry(origin).or_insert((0.0, 0, 0));
@@ -81,44 +81,39 @@ pub fn partial_reliability(chunk: &[Flight]) -> HashMap<String, (f32, u32, u32)>
 /// - `chunk`: Slice de vuelos (`&[Flight]`) a procesar.
 ///
 /// # Retorna
-/// Un `HashMap` donde la clave es el aeropuerto de origen y el valor es un `HashSet` con los destinos alcanzables.
-pub fn partial_connectivity(chunk: &[Flight]) -> HashMap<String, HashSet<String>> {
-    chunk
-        .par_iter()
+/// Un `ConnectivityMap` donde la clave es el aeropuerto de origen y el valor es un `HashSet` con los destinos alcanzables.
+pub fn partial_connectivity(chunk: &[Flight]) -> ConnectivityMap {
+    chunk.par_iter()
         .fold(
-            || HashMap::new(),
-            |mut local, f| {
-                local
-                    .entry(f.origin.clone())
-                    .or_insert_with(HashSet::new)
+            ConnectivityMap::new,
+            |mut local: ConnectivityMap, f| {
+                local.entry(f.origin.clone())
+                    .or_default()
                     .insert(f.dest.clone());
                 local
             },
         )
         .reduce(
-            || HashMap::new(),
+            ConnectivityMap::new,
             |mut a, b| {
                 for (origin, dests) in b {
-                    a.entry(origin).or_insert_with(HashSet::new).extend(dests);
+                    a.entry(origin).or_default().extend(dests);
                 }
                 a
             },
         )
 }
 
-/// Combina múltiples resultados parciales de retrasos promedio por aerolínea y mes.
+/// Combina múltiples resultados parciales de retrasos promedio.
 ///
 /// # Parámetros
-/// - `partials`: Vector de `HashMap` parciales generados por `partial_avg_delay`.
+/// - `partials`: Vector de `DelayMap` parciales generados por `partial_avg_delay`.
 ///
 /// # Retorna
 /// Un vector de tuplas `((mes, aerolínea), promedio, desviación estándar, cantidad de vuelos)` ordenado por promedio descendente.
-pub fn combine_avg_arr_delay(
-    partials: Vec<HashMap<(u8, String), (f32, f32, u32)>>,
-) -> Vec<((u8, String), f32, f32, u32)> {
-    // key, media, std_dev, count
-    let combined: HashMap<(u8, String), (f32, f32, u32)> = partials.into_par_iter().reduce(
-        || HashMap::new(),
+pub fn combine_avg_arr_delay(partials: Vec<DelayMap>) -> Vec<((u8, String), f32, f32, u32)> {
+    let combined: DelayMap = partials.into_par_iter().reduce(
+        HashMap::new,
         |mut a, b| {
             for (k, (sum, sum_sq, count)) in b {
                 let e = a.entry(k).or_insert((0.0, 0.0, 0));
@@ -130,8 +125,7 @@ pub fn combine_avg_arr_delay(
         },
     );
 
-    let mut vec: Vec<_> = combined
-        .into_iter()
+    let mut vec: Vec<_> = combined.into_iter()
         .map(|(key, (sum, sum_sq, count))| {
             let mean = sum / count as f32;
             let std_dev = (sum_sq / count as f32 - mean.powi(2)).sqrt();
@@ -139,22 +133,20 @@ pub fn combine_avg_arr_delay(
         })
         .collect();
 
-    vec.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap()); // descendente por media
+    vec.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
     vec
 }
 
-/// Combina múltiples resultados parciales de confiabilidad de aeropuertos.
+/// Combina múltiples resultados parciales de confiabilidad.
 ///
 /// # Parámetros
-/// - `partials`: Vector de `HashMap` parciales generados por `partial_reliability`.
+/// - `partials`: Vector de `ReliabilityMap` parciales generados por `partial_reliability`.
 ///
 /// # Retorna
 /// Un vector de tuplas `(aeropuerto, promedio retraso, tasa cancelación, score)` ordenado por score ascendente.
-pub fn combine_airport_reliability(
-    partials: Vec<HashMap<String, (f32, u32, u32)>>,
-) -> Vec<(String, f32, f32, f32)> {
-    let combined: HashMap<String, (f32, u32, u32)> = partials.into_par_iter().reduce(
-        || HashMap::new(),
+pub fn combine_airport_reliability(partials: Vec<ReliabilityMap>) -> Vec<(String, f32, f32, f32)> {
+    let combined: ReliabilityMap = partials.into_par_iter().reduce(
+        HashMap::new,
         |mut a, b| {
             for (origin, (delay_sum, count, cancelled)) in b {
                 let e = a.entry(origin).or_insert((0.0, 0, 0));
@@ -166,8 +158,7 @@ pub fn combine_airport_reliability(
         },
     );
 
-    let mut out: Vec<_> = combined
-        .into_iter()
+    let mut out: Vec<_> = combined.into_iter()
         .map(|(origin, (delay_sum, count, cancelled))| {
             let avg_delay = delay_sum / count as f32;
             let cancel_rate = cancelled as f32 / count as f32;
@@ -180,34 +171,32 @@ pub fn combine_airport_reliability(
     out
 }
 
-/// Combina múltiples resultados parciales de conectividad de aeropuertos.
+/// Combina múltiples resultados parciales de conectividad.
 ///
 /// # Parámetros
-/// - `partials`: Vector de `HashMap` parciales generados por `partial_connectivity`.
+/// - `partials`: Vector de `ConnectivityMap` parciales generados por `partial_connectivity`.
 ///
 /// # Retorna
 /// Un vector de tuplas `(aeropuerto, número de destinos)` ordenado por número de destinos descendente.
-pub fn combine_airport_connectivity(
-    partials: Vec<HashMap<String, HashSet<String>>>,
-) -> Vec<(String, usize)> {
-    let combined: HashMap<String, HashSet<String>> = partials.into_par_iter().reduce(
-        || HashMap::new(),
+pub fn combine_airport_connectivity(partials: Vec<ConnectivityMap>) -> Vec<(String, usize)> {
+    let combined: ConnectivityMap = partials.into_par_iter().reduce(
+        HashMap::new,
         |mut a, b| {
             for (origin, dests) in b {
-                a.entry(origin).or_insert_with(HashSet::new).extend(dests);
+                a.entry(origin).or_default().extend(dests);
             }
             a
         },
     );
 
-    let mut out: Vec<_> = combined
-        .into_iter()
+    let mut out: Vec<_> = combined.into_iter()
         .map(|(origin, dests)| (origin, dests.len()))
         .collect();
 
     out.sort_by(|a, b| b.1.cmp(&a.1));
     out
 }
+
 
 #[cfg(test)]
 mod tests {
