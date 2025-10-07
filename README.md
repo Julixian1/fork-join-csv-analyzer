@@ -61,10 +61,11 @@ Este enfoque se caracteriza por:
   El tamaño del chunk define el uso máximo de RAM, útil para datasets grandes (≥4GB).
 - **Menos casos límite y código más seguro:**  
   No hay que recomponer líneas partidas ni coordinar *seeks* entre hilos.
-- **Paralelismo donde importa:**  
+- **Paralelismo donde importa:**
   Parsing y agregaciones (CPU work) se ejecutan en paralelo con Rayon.
 
-Los resultados parciales por chunk se combinan para generar las métricas completas de ese año. El hilo principal recopila los resultados anuales y los imprime en orden de año. De esta manera se pueden visualizar tendencias anuales.
+Los resultados parciales obtenidos por chunk se combinan para generar las métricas completas de cada año. Luego, el hilo principal recopila los resultados anuales y los imprime en orden cronológico, mostrando el top 3 de cada año para cada transformación. De esta manera, se pueden visualizar fácilmente las tendencias y compararlas entre diferentes períodos.
+
 ---
 
 ## Transformaciones aplicadas: análisis detallado
@@ -265,7 +266,7 @@ Esto es esperable: cada hilo carga su propio dataset parcial y mantiene estructu
 
 ### Escalabilidad
 Los resultados muestran que el programa se beneficia del paralelismo:
-- Con 2 hilos, el tiempo real se reduce de 29.3 s a 18.3 s (≈38 % menos).
+- Con 2 hilos, el tiempo real se reduce de 29.6 s a 18.3 s (≈38 % menos).
 - Con 4 hilos, baja aún más a 12.4 s (≈58 % menos respecto a 1 hilo).
 - Esto indica que el trabajo se distribuye entre los núcleos, pero el speedup (1.6× con 2 hilos y 2.4× con 4 hilos) está limitado por la naturaleza I/O-bound del procesamiento de CSV.
 - La eficiencia disminuye a medida que aumentan los hilos (de 100 % → 80 % → 59 %), mostrando que parte del tiempo se pierde en coordinación, parsing y espera de I/O. Aun así, la reducción del tiempo total a menos de la mitad con 4 hilos evidencia una buena escalabilidad práctica.

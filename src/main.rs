@@ -5,7 +5,7 @@ mod processor;
 mod transformations;
 
 use config::Config;
-use processor::{fork_join, ForkJoinResult};
+use processor::{ForkJoinResult, fork_join};
 use rayon::ThreadPoolBuilder;
 use rayon::prelude::*;
 use std::path::Path;
