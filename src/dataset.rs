@@ -40,7 +40,7 @@ where
     }
 
     if !chunk.is_empty() {
-        f(&chunk); // procesamos el último chunk
+        f(&chunk); 
     }
 
     Ok(())

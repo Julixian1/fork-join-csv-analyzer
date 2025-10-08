@@ -184,6 +184,8 @@ La opción `-v` de `time` proporciona métricas detalladas: tiempo real de ejecu
 
 #### Resultados de ejecución promedio
 
+Las pruebas se realizaron en una computadora personal con procesador Intel Core de 4 núcleos y almacenamiento SSD. El sistema operativo utilizado fue Ubuntu bajo WSL2 en Windows
+
 | Hilos | Tiempo real (s) | User time (s) | System time (s) | Memoria máx (MB) |
 |-------|----------------|---------------|----------------|-----------------|
 | 1     | 29.67          | 23.19         | 5.42           | 40.2            |
