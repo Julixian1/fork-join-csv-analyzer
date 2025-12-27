@@ -1,300 +1,348 @@
 [![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/VT9bB7CI)
 
-# Autor
-**Nombre:** Julián Álvarez  
-**Padrón:** 110825  
+# Author
+**Name:** Julián Álvarez  
+**Student ID:** 110825  
 
-# ✈️ Análisis Concurrente de Vuelos en Rust (Modelo Fork-Join)
+# ✈️ Concurrent Flight Analysis in Rust (Fork-Join Model)
 
-## Introducción
-El objetivo de este trabajo es implementar una aplicación en **Rust** que procese información de vuelos utilizando el modelo **Fork-Join**.  
-El programa analiza datasets de vuelos de Estados Unidos para extraer métricas relevantes anuales, aplicando transformaciones concurrentes sobre grandes volúmenes de datos (mínimo 4 GB).
+## Introduction
 
-El sistema permite parametrizar:
-- El número de hilos utilizados.
-- El rango de años a procesar.
-- El directorio donde se encuentran los archivos CSV.
+The goal of this project is to implement a **Rust** application that processes flight information using the **Fork-Join** model.  
+The program analyzes large-scale U.S. flight datasets to extract yearly metrics, applying concurrent transformations over large volumes of data (minimum 4 GB).
 
----
-
-## Dataset Utilizado
-**Nombre:** Air Flight Dataset  
-**Fuente:** [Kaggle - Flight Delay Dataset 2018–2022](https://www.kaggle.com/datasets/robikscube/flight-delay-dataset-20182022)
-
-El dataset contiene información completa de vuelos de Estados Unidos desde enero de 2018, incluyendo detalles de aerolíneas y aeropuertos.  
-Está diseñado para permitir análisis predictivos y comparativos, tales como:
-- Identificación de vuelos que podrían ser cancelados o retrasados.  
-- Estimación de la magnitud de los retrasos.  
-- Comparación de aerolíneas y aeropuertos según su puntualidad y eficiencia.
-
-Para este proyecto se utilizaron los archivos del tipo `Combined_Flights_XXXX.csv`, donde `XXXX` indica el año (por ejemplo, `2018`, `2019`).  
-Cada archivo consolida la información de todos los meses del año, y cada registro representa un vuelo individual con sus datos más relevantes.
-
-### Campos clave extraídos
-- Fecha y mes del vuelo.  
-- Aerolínea operativa (*Marketing Airline*).  
-- Aeropuertos de origen y destino.  
-- Retrasos de salida y llegada.  
-- Estado de cancelación del vuelo.  
-
-> **Nota:** se consideran dos tipos de retrasos:
-> - **Retraso de salida (Departure Delay):** diferencia entre la hora de salida programada y la real.  
-> - **Retraso de llegada (Arrival Delay):** diferencia entre la hora de llegada programada y la real.
-
-## Lectura de Archivos CSV y Paralelismo
-
-Los archivos CSV utilizados son **line-based**, es decir, cada registro ocupa exactamente una línea de texto.  
-Si se intentara leer un mismo archivo de forma concurrente dividiéndolo por **rangos de bytes**, surgirían problemas:  
-- Asegurar que cada hilo comience al inicio de una línea y termine al final de otra (buscando el siguiente `\n`).
-- Manejar el encabezado solo una vez.
-- Coordinar el uso de descriptores de archivo y *seek*.
-Este manejo de **offsets y bordes de línea** añade complejidad, incrementa el riesgo de errores y reduce la claridad del código.
+The system allows parametrization of:
+- The number of threads used.
+- The range of years to process.
+- The directory containing the CSV files.
 
 ---
 
-### Estrategia Adoptada
-Dado que el dataset ya se encuentra previamente dividido en archivos por año, se optó por procesar los archivos en paralelo, asignando cada archivo a un hilo independiente. En cada hilo se realiza una lectura **secuencial** del archivo CSV, pero **procesando los datos en paralelo por chunks** (bloques de líneas) utilizando la librería [`rayon`](https://crates.io/crates/rayon).
-Este enfoque se caracteriza por:
-- **Lectura secuencial eficiente:**  
-  Minimiza *syscalls* y aprovecha el *prefetch* del OS y la localidad del disco 
-- **Control explícito del uso de memoria:**  
-  El tamaño del chunk define el uso máximo de RAM, útil para datasets grandes (≥4GB).
-- **Menos casos límite y código más seguro:**  
-  No hay que recomponer líneas partidas ni coordinar *seeks* entre hilos.
-- **Paralelismo donde importa:**
-  Parsing y agregaciones (CPU work) se ejecutan en paralelo con Rayon.
+## Dataset Used
 
-Los resultados parciales obtenidos por chunk se combinan para generar las métricas completas de cada año. Luego, el hilo principal recopila los resultados anuales y los imprime en orden cronológico, mostrando el top 3 de cada año para cada transformación. De esta manera, se pueden visualizar fácilmente las tendencias y compararlas entre diferentes períodos.
+**Name:** Air Flight Dataset  
+**Source:** [Kaggle – Flight Delay Dataset 2018–2022](https://www.kaggle.com/datasets/robikscube/flight-delay-dataset-20182022)
 
----
+The dataset contains complete information about U.S. flights since January 2018, including airline and airport details.  
+It is designed to support predictive and comparative analyses, such as:
+- Identifying flights likely to be canceled or delayed.
+- Estimating delay magnitude.
+- Comparing airlines and airports by punctuality and efficiency.
 
-## Transformaciones aplicadas: análisis detallado
+For this project, files of the form `Combined_Flights_XXXX.csv` were used, where `XXXX` denotes the year (e.g., `2018`, `2019`).  
+Each file consolidates all months of the year, and each record represents a single flight with its most relevant data.
 
-El análisis de los datasets de vuelos se centra en tres dimensiones principales: **retrasos por aerolínea**, **confiabilidad de aeropuertos** y **conectividad de aeropuertos**.
+### Key extracted fields
+- Flight date and month  
+- Operating airline (*Marketing Airline*)  
+- Origin and destination airports  
+- Departure and arrival delays  
+- Flight cancellation status  
 
----
-
-### Top 3 aerolíneas por promedio de retraso mensual
-
-**Objetivo:**  
-Identificar las aerolíneas con mayores retrasos promedio por mes, considerando únicamente vuelos operados y no cancelados.
-
-**Metodología:**
-
-1. Se calcula el **promedio de retraso en llegada** por aerolínea y mes.
-2. Se calcula la **desviación estándar** de los retrasos para evaluar la consistencia de cada aerolínea.
-3. Se filtra para obtener el **Top 3 mensual**, mostrando las aerolíneas con mayor impacto en retrasos.
-
-**Interpretación:**
-
-- La **media de retraso** permite comparar la eficiencia general de las aerolíneas.
-- La **desviación estándar** indica la regularidad del desempeño: una desviación alta señala que la aerolínea tiene vuelos muy impredecibles.
-- Este análisis es útil para **pasajeros, aeropuertos y reguladores**, ya que permite identificar patrones de retraso sistemático y aerolíneas que requieren atención operativa.
-
-### Top 3 aeropuertos por confiabilidad
-
-**Objetivo:**  
-Evaluar la confiabilidad de cada aeropuerto combinando **retrasos en salida** y **cancelaciones**, para identificar aeropuertos más eficientes y consistentes.
-
-**Metodología:**
-
-1. **Retrasos promedio en salida:**  
-Se suman todos los retrasos de los vuelos salientes de cada aeropuerto y se divide entre la cantidad de vuelos considerados.  
-- Los retrasos negativos indican vuelos que salieron antes de lo programado (salidas adelantadas).  
-- Por ello, el promedio puede ser negativo si los vuelos tienden a salir antes de la hora prevista.
-
-2. **Tasa de cancelación:**  
-Porcentaje de vuelos cancelados respecto al total de vuelos programados desde cada aeropuerto.
-
-3. **Cálculo del score de confiabilidad:**  
-Se combina el retraso promedio y la tasa de cancelación usando una fórmula ponderada, por ejemplo:  score = 0.7 ⋅ avg_delay + 0.3 ⋅ (cancel_rate×100)
-- El retraso promedio puede ser negativo, mientras que la cancelación siempre es positiva.  
-- Un aeropuerto con vuelos adelantados y sin cancelaciones puede obtener un score negativo.
-
-**Interpretación:**  
-Esta métrica permite **comparar aeropuertos y detectar hubs** que operan con eficiencia superior al estándar.
-
-### Top 3 aeropuertos por conectividad
-
-**Objetivo:**  
-Determinar los aeropuertos con mayor cantidad de destinos únicos, identificando hubs estratégicos dentro de la red aérea.
-
-**Metodología:**
-
-1. Para cada aeropuerto de origen, se construye un conjunto de **destinos distintos alcanzables**.  
-2. Se cuenta el **número total de destinos** para cada aeropuerto.  
-3. Se seleccionan los **3 aeropuertos con mayor conectividad**, reflejando su importancia en la red de vuelos nacionales e internacionales.
-
-**Interpretación:**  
-Una conectividad alta indica que el aeropuerto tiene un papel central en la **logística aérea**, facilitando transbordos y opciones de vuelo.  
-Esta métrica es crucial para **planificación de rutas, optimización de operaciones** y estrategias de expansión de aerolíneas.
+> **Note:** Two types of delays are considered:
+> - **Departure Delay:** difference between scheduled and actual departure time  
+> - **Arrival Delay:** difference between scheduled and actual arrival time  
 
 ---
 
-### Relevancia general de las transformaciones
+## CSV File Reading and Parallelism
 
-- **Retrasos promedio y desviación estándar:** Informan sobre la eficiencia operativa y regularidad de aerolíneas.  
-- **Score de confiabilidad:** Combina retrasos y cancelaciones para evaluar el desempeño de aeropuertos de manera integral.  
-- **Conectividad:** Permite identificar hubs estratégicos y evaluar la complejidad de la red aérea.
+The CSV files are **line-based**, meaning each record occupies exactly one line of text.  
+Attempting to read a single file concurrently by splitting it into **byte ranges** introduces several issues:
+- Ensuring each thread starts and ends exactly at line boundaries (`\n`)
+- Handling the header only once
+- Coordinating file descriptors and seek operations
 
-### Comando de ejecución
+Managing **offsets and line boundaries** adds complexity, increases error risk, and reduces code clarity.
 
-El programa se compila y ejecuta usando Cargo en **modo release** para optimizar el rendimiento:
+---
+
+### Adopted Strategy
+
+Since the dataset is already split into yearly files, the chosen approach is to process files in parallel, assigning each file to an independent thread.  
+Each thread performs a **sequential read** of its CSV file, while **processing data in parallel by chunks** (blocks of lines) using the [`rayon`](https://crates.io/crates/rayon) library.
+
+This approach provides:
+- **Efficient sequential I/O:**  
+  Minimizes syscalls and leverages OS prefetching and disk locality.
+- **Explicit memory control:**  
+  Chunk size defines maximum RAM usage, suitable for large datasets (≥ 4 GB).
+- **Fewer edge cases and safer code:**  
+  No need to reconstruct split lines or coordinate seeks across threads.
+- **Parallelism where it matters:**  
+  Parsing and aggregation (CPU-bound work) are executed in parallel via Rayon.
+
+Partial results computed per chunk are merged to generate complete yearly metrics.  
+The main thread then collects yearly results and prints them in chronological order, showing the top 3 results per year for each transformation, enabling easy comparison of trends across periods.
+
+---
+
+## Applied Transformations: Detailed Analysis
+
+The flight dataset analysis focuses on three main dimensions: **airline delays**, **airport reliability**, and **airport connectivity**.
+
+---
+
+### Top 3 Airlines by Average Monthly Delay
+
+**Objective:**  
+Identify airlines with the highest average monthly arrival delays, considering only operated and non-canceled flights.
+
+**Methodology:**
+1. Compute the **average arrival delay** per airline and month.
+2. Compute the **standard deviation** of delays to assess consistency.
+3. Filter to obtain the **monthly Top 3 airlines** with the highest delays.
+
+**Interpretation:**
+- The **mean delay** compares overall airline efficiency.
+- The **standard deviation** reflects performance consistency; high deviation indicates unpredictability.
+- This analysis is useful for **passengers, airports, and regulators** to detect systematic delay patterns.
+
+---
+
+### Top 3 Airports by Reliability
+
+**Objective:**  
+Evaluate airport reliability by combining **departure delays** and **cancellations**, identifying the most efficient and consistent airports.
+
+**Methodology:**
+1. **Average departure delay:**  
+   Sum all departure delays for outbound flights at each airport and divide by the number of considered flights.  
+   - Negative delays indicate early departures.
+   - A negative average means flights tend to depart earlier than scheduled.
+
+2. **Cancellation rate:**  
+   Percentage of canceled flights over total scheduled flights per airport.
+
+3. **Reliability score calculation:**  
+   A weighted combination, for example:  
+   `score = 0.7 × avg_delay + 0.3 × (cancel_rate × 100)`  
+   - Average delay can be negative, while cancellations are always positive.
+   - An airport with early departures and no cancellations may achieve a negative score.
+
+**Interpretation:**  
+This metric allows **airport comparison and hub detection** based on operational efficiency.
+
+---
+
+### Top 3 Airports by Connectivity
+
+**Objective:**  
+Determine airports with the largest number of unique destinations, identifying strategic hubs in the air network.
+
+**Methodology:**
+1. Build a set of **distinct reachable destinations** per origin airport.
+2. Count the total number of destinations.
+3. Select the **Top 3 most connected airports**.
+
+**Interpretation:**  
+High connectivity indicates a central role in **air logistics**, enabling transfers and route flexibility.  
+This metric is critical for **route planning, operational optimization, and airline expansion strategies**.
+
+---
+
+### Overall Relevance of Transformations
+
+- **Average delays and standard deviation:** Airline efficiency and consistency.
+- **Reliability score:** Integrated evaluation of airport performance.
+- **Connectivity:** Identification of strategic hubs and network complexity.
+
+---
+
+## Execution Command
+
+The program is compiled and executed using Cargo in **release mode** for optimal performance:
 
 ```bash
 cargo run --release -- <threads> <from_year> <to_year> [dir]
 ```
 
-| Parámetro  | Descripción |
-|------------|-------------|
-| threads    | Número de hilos que se utilizarán para el procesamiento concurrente. |
-| from_year  | Año inicial del rango de datos a procesar (por ejemplo, 2018). |
-| to_year    | Año final del rango de datos a procesar (inclusive). |
-| dir (opcional) | Directorio donde se encuentran los archivos CSV combinados. Por defecto se asume `data`. |
+## Parameters
 
-**Ejemplo de ejecución:**
+| Parameter        | Description |
+|------------------|-------------|
+| `threads`        | Number of threads used for concurrent processing |
+| `from_year`      | Start year (e.g., 2018) |
+| `to_year`        | End year (inclusive) |
+| `dir` (optional) | Directory containing combined CSV files (default: `data`) |
+
+### Example
 
 ```bash
 cargo run --release -- 4 2018 2019 data/
 ```
 
-Se procesarán los archivos del año 2018 y 2019 usando 4 hilos, leyendo los CSV ubicados en data/.
+## Threading Considerations
 
-## Consideraciones sobre los hilos
+The program uses **Rayon** to implement the **Fork-Join** model, where each yearly file is processed independently in separate threads.
 
-El programa utiliza la librería **Rayon** para aplicar el modelo **Fork-Join**, donde cada archivo se procesa de forma independiente en distintos hilos. Esto permite paralelizar la carga y transformación de datos, maximizando la utilización del CPU.
-
-Los datos se dividen en **chunks** y cada hilo realiza las transformaciones de manera concurrente. Es posible procesar un rango específico de años (`from_year` → `to_year`).
+- Data is divided into **chunks**, and transformations are applied concurrently.
+- A specific year range (`from_year → to_year`) can be processed selectively.
 
 ---
 
-## Análisis de Performance
+## Performance Analysis
 
-### Metodología de medición
+### Measurement Methodology
 
-Los experimentos se realizaron variando el número de hilos (threads) para observar cómo influye el paralelismo en la ejecución.
-
-Para analizar el rendimiento del programa se utilizó el siguiente comando:
+Performance was evaluated by varying the number of threads using:
 
 ```bash
-/usr/bin/time -v cargo run --release -- <N_HILOS> 2018 2021 data/
+/usr/bin/time -v cargo run --release -- <N_THREADS> 2018 2021 data/
 ```
+The measurements include:
+- Real execution time  
+- CPU usage  
+- Memory consumption  
+- File I/O  
+- Page faults  
+- Context switches  
 
-La opción `-v` de `time` proporciona métricas detalladas: tiempo real de ejecución, tiempo de CPU (user y system), uso de memoria, I/O de archivos, page faults y switches de contexto. Se realizaron ejecuciones con 1, 2 y 4 hilos, procesando los datasets completos de 2018 y 2021. Los datos obtenidos permiten evaluar escalabilidad, speedup, eficiencia y consumo de recursos.
+Experiments were conducted with **1, 2, and 4 threads**, processing full datasets from **2018 to 2021**.
 
-#### Resultados de ejecución promedio
+---
 
-Las pruebas se realizaron en una computadora personal con procesador Intel Core de 4 núcleos y almacenamiento SSD. El sistema operativo utilizado fue Ubuntu bajo WSL2 en Windows
+## Average Execution Results
 
-| Hilos | Tiempo real (s) | User time (s) | System time (s) | Memoria máx (MB) |
-|-------|----------------|---------------|----------------|-----------------|
-| 1     | 29.67          | 23.19         | 5.42           | 40.2            |
-| 2     | 18.26          | 28.56         | 4.53           | 73.4            |
-| 4     | 12.39          | 36.09         | 5.40           | 128.1           |
+Tests were run on a personal computer with:
+- **CPU:** 4-core Intel processor  
+- **Storage:** SSD  
+- **OS:** Ubuntu on WSL2 (Windows)
 
-Los valores corresponden al promedio de 5 ejecuciones independientes realizadas para cada configuración de hilos, a fin de reducir el impacto de fluctuaciones del sistema.
+| Threads | Real Time (s) | User Time (s) | System Time (s) | Max Memory (MB) |
+|--------:|---------------:|--------------:|----------------:|----------------:|
+| 1       | 29.67          | 23.19         | 5.42            | 40.2            |
+| 2       | 18.26          | 28.56         | 4.53            | 73.4            |
+| 4       | 12.39          | 36.09         | 5.40            | 128.1           |
 
-#### Interpretación de métricas
+Values correspond to the **average of 5 independent runs**.
 
-- **Tiempo real:** Disminuye significativamente al aumentar los hilos (de 29.67 s a 12.39 s), mostrando un buen aprovechamiento del paralelismo. Sin embargo, la mejora no es lineal: al duplicar los hilos, el tiempo no se reduce exactamente a la mitad, lo que refleja el overhead de sincronización y los cuellos de botella en lectura de disco
-- **User time:** Crece con el número de hilos (de 23.19 s a 36.09 s), lo que indica que el programa está utilizando más CPU total al paralelizar
-- **System time:** Se mantiene relativamente estable (en torno a 5 s), lo que sugiere que el coste del sistema operativo (manejo de archivos, hilos, etc.) no escala de forma significativa con el número de hilos. 
-- **Memoria:** crece con el número de hilos, dado que cada hilo carga y procesa su parte del dataset.
+---
 
-### Gráficos de rendimiento
+## Metric Interpretation
 
-**Tiempo real vs número de hilos:**  
-Se observa una reducción notable del tiempo real al aumentar los hilos.  
-Con 4 hilos, el tiempo real se reduce un 58% del tiempo con 1 hilo. Este gráfico permite visualizar claramente la escalabilidad del programa.
+- **Real Time:** Decreases significantly with more threads (29.67 s → 12.39 s), showing effective parallelism, though not linear due to synchronization overhead and disk I/O bottlenecks.
+- **User Time:** Increases with thread count, indicating higher total CPU utilization.
+- **System Time:** Remains relatively stable (~5 s), suggesting OS overhead does not scale significantly.
+- **Memory:** Grows with thread count, as each thread maintains its own data structures.
 
-![Tiempo real vs número de hilos](Imagenes/TiempoHilos.png)
+---
 
-Para evaluar el efecto del paralelismo se utilizan dos métricas clave:
+## Performance Charts
 
-**Speedup:** mide cuánto se acelera la ejecución del programa al usar múltiples hilos en comparación con un solo hilo.
+### Real Time vs Number of Threads
+
+A clear reduction in real execution time is observed as the number of threads increases.  
+With **4 threads**, the real time is reduced by **58%** compared to execution with 1 thread.  
+This chart clearly illustrates the scalability of the program.
+
+![Real Time vs Threads](Imagenes/TiempoHilos.png)
+
+To evaluate the effect of parallelism, two key metrics are used:
+
+---
+
+### Speedup
+
+**Speedup** measures how much faster the program runs when using multiple threads compared to a single thread.
 
 Speedup(N) = T_1 / T_N
 
-donde:  
-- \(T_1\) = tiempo real con 1 hilo  
-- \(T_N\) = tiempo real con N hilos
+where:
+- \(T_1\) = real execution time with 1 thread  
+- \(T_N\) = real execution time with N threads  
 
-| Hilos | Speedup |
-|-------|---------|
-| 1     | 1.00    |
-| 2     | 1.61    |
-| 4     | 2.37    |
+| Threads | Speedup |
+|--------:|--------:|
+| 1       | 1.00    |
+| 2       | 1.61    |
+| 4       | 2.37    |
 
-![Speedup vs Hilos](Imagenes/SpeedUp.png)
+![Speedup vs Threads](Imagenes/SpeedUp.png)
 
-Con 4 hilos:
-Speedup(4)= 2.37
-Esto significa que el programa es ~2.4 veces más rápido con 4 hilos que con 1 hilo.
+With **4 threads**:
+- **Speedup(4) = 2.37**
 
+This means the program runs approximately **2.4× faster** with 4 threads than with 1 thread.
 
-Eficiencia: mide qué tan bien se aprovechan los hilos disponibles, es decir, qué proporción del tiempo de CPU adicional contribuye realmente a acelerar el programa.
- Eficiencia(N)=Speedup(N)/N
+---
 
-| Hilos | Eficiencia |
-|-------|------------|
-| 1     | 1.00       |
-| 2     | 0.80       |
-| 4     | 0.59       |
+### Efficiency
 
-![Eficiencia](Imagenes/eficiencia.png)
+**Efficiency** measures how well the available threads are utilized, i.e., what fraction of the additional CPU resources actually contributes to speeding up the program.
 
-Con 1 hilo, la eficiencia es del 100%, por definición.
-Con 2 hilos, la eficiencia baja al 82%, lo cual indica que el trabajo se reparte de forma efectiva entre los dos hilos, aunque parte del tiempo se pierde en sincronización y lectura de disco.
-Con 4 hilos, la eficiencia desciende al 60%, mostrando que el incremento de hilos ya no se traduce en mejoras proporcionales. Esto refleja el overhead de coordinación, la competencia por el acceso al disco y posibles cuellos de botella en la lectura de los CSV.
+ Efficiency(N) = Speedup(N)/N
 
-La escalabilidad es buena, ya que como vimos el tiempo real con 4 hilos cae a casi un tercio del tiempo secuencial. Sin embargo, la eficiencia decrece a medida que se agregan hilos, mostrando el impacto del I/O bound del programa y los costos de sincronización. 
+| Threads | Efficiency |
+|--------:|-----------:|
+| 1       | 1.00       |
+| 2       | 0.80       |
+| 4       | 0.59       |
 
-## Consumo de memoria por número de hilos
+![Efficiency](Imagenes/eficiencia.png)
 
-Esta sección permite comparar de forma clara cómo varía la memoria máxima utilizada por el programa al aumentar el número de hilos.
+- With **1 thread**, efficiency is 100% by definition.
+- With **2 threads**, efficiency drops to ~80%, indicating that work is effectively distributed, though some time is lost due to synchronization and disk I/O.
+- With **4 threads**, efficiency falls to ~60%, showing that adding more threads no longer yields proportional gains. This reflects coordination overhead, disk contention, and CSV reading bottlenecks.
 
-| Hilos | Memoria máx (MB) |
-|-------|-----------------|
-| 1     | 40.192          |
-| 2     | 73.408          |
-| 4     | 128.128         |
+Overall scalability is good: with 4 threads, real execution time drops to nearly **one third** of the sequential time. However, efficiency decreases as threads are added, highlighting the **I/O-bound** nature of the program and synchronization costs.
 
-![Memoria vs Hilos](Imagenes/memoriaHilos.png)
+---
 
-La memoria crece aproximadamente de forma lineal con el número de hilos.
-Esto es esperable: cada hilo carga su propio dataset parcial y mantiene estructuras internas para el cálculo. Con 4 hilos, el programa usa ~128 MB, aún dentro de límites razonables considerando que se están procesando archivos CSV de gran tamaño.
+## Memory Consumption by Number of Threads
 
-## Conclusiones del análisis de performance
+This section shows how maximum memory usage varies as the number of threads increases.
 
-### Escalabilidad
-Los resultados muestran que el programa se beneficia del paralelismo:
-- Con 2 hilos, el tiempo real se reduce de 29.6 s a 18.3 s (≈38 % menos).
-- Con 4 hilos, baja aún más a 12.4 s (≈58 % menos respecto a 1 hilo).
-- Esto indica que el trabajo se distribuye entre los núcleos, pero el speedup (1.6× con 2 hilos y 2.4× con 4 hilos) está limitado por la naturaleza I/O-bound del procesamiento de CSV.
-- La eficiencia disminuye a medida que aumentan los hilos (de 100 % → 80 % → 59 %), mostrando que parte del tiempo se pierde en coordinación, parsing y espera de I/O. Aun así, la reducción del tiempo total a menos de la mitad con 4 hilos evidencia una buena escalabilidad práctica.
+| Threads | Max Memory (MB) |
+|--------:|----------------:|
+| 1       | 40.192          |
+| 2       | 73.408          |
+| 4       | 128.128         |
 
-### Uso de CPU y memoria
-- El uso de CPU aumenta casi linealmente (95% → 181% → 378%), mostrando que los hilos aprovechan bien los cores.
-- La memoria crece aproximadamente de forma lineal con los hilos: 40 MB → 73 MB → 128 MB, lo cual es esperado dado que cada hilo carga su dataset parcial.
-- Los gráficos de barras y líneas permiten visualizar de forma clara la relación entre número de hilos, tiempo de ejecución y consumo de recursos.
+![Memory vs Threads](Imagenes/memoriaHilos.png)
 
-### Limitaciones detectadas
-- La lectura de archivos grandes limita la mejora de paralelismo; es un programa I/O-bound más que puramente CPU-bound.
-- La eficiencia cae al pasar de 2 a 4 hilos, lo que sugiere que el disco o el sistema de archivos se convierten en el cuello de botella dominante.
-- Además, el overhead de sincronización y asignación de memoria contribuye a que el speedup no sea ideal.
+Memory usage grows approximately **linearly** with the number of threads.  
+This is expected: each thread loads its own partial dataset and maintains internal data structures.  
+With 4 threads, the program uses ~128 MB, which is still reasonable considering the large CSV files being processed.
 
-### Posibles mejoras
+---
 
-1. **Optimización I/O-bound:**  
-- **Por qué:** El programa es parcialmente I/O-bound; el *System Time* crece al aumentar mucho el número de hilos.  
-- **Cómo:** Usar formatos binarios más rápidos de parsear, como Parquet o Arrow, para reducir el tiempo de lectura y parsing de archivos grandes.
+## Performance Analysis Conclusions
 
-2. **Paralelismo eficiente y adaptativo:**  
-- **Por qué:** El aprovechamiento del paralelismo no escala linealmente debido al overhead de sincronización y limitaciones de I/O.  
-- **Cómo:** Ajustar dinámicamente el número de hilos según la carga de CPU e I/O. Superponer lectura y procesamiento en distintos pools de threads.  
-Implementar un patrón **productor–consumidor (pipeline)**, donde un hilo lector produce chunks y los hilos trabajadores los consumen en paralelo, solapando lectura con cómputo y reduciendo tiempos de espera.
+### Scalability
 
-3. **Uso de estructuras de datos más eficientes:**  
-- **Por qué:** Cada hilo mantiene sus propios HashMap y HashSet, haciendo que la memoria crezca casi linealmente con el número de hilos.  
-- **Cómo:** Utilizar estructuras más compactas o específicas, como **FxHashMap** de `rustc_hash`, más rápida y ligera.  
-Representar los destinos como índices enteros en lugar de strings, reduciendo uso de memoria y acelerando búsquedas.
+The results show that the program benefits from parallelism:
+- With **2 threads**, real execution time drops from 29.6 s to 18.3 s (≈38% reduction).
+- With **4 threads**, it decreases further to 12.4 s (≈58% reduction compared to 1 thread).
+- This indicates that work is distributed across CPU cores, but the achieved speedup (1.6× with 2 threads and 2.4× with 4 threads) is limited by the **I/O-bound nature** of CSV processing.
+- Efficiency decreases as more threads are added (100% → 80% → 59%), showing time lost to coordination, parsing, and I/O waits. Even so, reducing total execution time to less than half with 4 threads demonstrates good practical scalability.
+
+### CPU and Memory Usage
+
+- CPU usage increases almost linearly (95% → 181% → 378%), indicating that threads effectively utilize available cores.
+- Memory usage grows approximately linearly with the number of threads: 40 MB → 73 MB → 128 MB, which is expected since each thread processes its own data chunk.
+- The charts clearly visualize the relationship between thread count, execution time, and resource consumption.
+
+### Identified Limitations
+
+- Reading large CSV files limits parallel speedup; the program is **I/O-bound** rather than purely CPU-bound.
+- Efficiency drops when moving from 2 to 4 threads, suggesting that disk or filesystem throughput becomes the dominant bottleneck.
+- Synchronization and memory allocation overhead further prevent ideal speedup.
+
+---
+
+## Possible Improvements
+
+1. **I/O-Bound Optimization**  
+   - **Why:** The program is partially I/O-bound; *System Time* increases as the number of threads grows.  
+   - **How:** Use binary formats that are faster to parse, such as **Parquet** or **Apache Arrow**, to reduce file reading and parsing time.
+
+2. **Efficient and Adaptive Parallelism**  
+   - **Why:** Parallel efficiency does not scale linearly due to synchronization overhead and I/O constraints.  
+   - **How:** Dynamically adjust the number of threads based on CPU and I/O load. Overlap reading and processing using separate thread pools.  
+     Implement a **producer–consumer pipeline**, where a reader thread produces chunks and worker threads process them in parallel, overlapping I/O and computation to reduce idle time.
+
+3. **More Efficient Data Structures**  
+   - **Why:** Each thread maintains its own `HashMap` and `HashSet`, causing memory usage to grow nearly linearly with thread count.  
+   - **How:** Use more compact or specialized structures such as **`FxHashMap`** from `rustc_hash`, which is faster and lighter.  
+     Represent destinations as **integer indices instead of strings**, reducing memory usage and improving cache locality.
